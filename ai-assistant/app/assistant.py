@@ -1,6 +1,7 @@
 import json
 import logging
 
+import httpx
 from openai import AsyncOpenAI
 
 from app.config import settings
@@ -8,7 +9,15 @@ from app.tools import TOOL_SCHEMAS, call_tool
 
 logger = logging.getLogger("assistant")
 
-client = AsyncOpenAI(api_key=settings.gemini_api_key, base_url=settings.gemini_base_url)
+# The SDK's defaults are a 10 minute timeout and 2 retries, which turns an overloaded
+# Gemini into a spinner that never resolves. Fail fast per call; main.py also puts an
+# overall deadline on the whole question.
+client = AsyncOpenAI(
+    api_key=settings.gemini_api_key,
+    base_url=settings.gemini_base_url,
+    timeout=httpx.Timeout(20.0, connect=5.0),
+    max_retries=1,
+)
 
 SYSTEM_PROMPT = (
     "You are a fleet safety assistant for a telematics platform. Answer questions "

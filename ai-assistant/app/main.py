@@ -1,8 +1,9 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from openai import APIStatusError
+from openai import APIStatusError, APITimeoutError
 from pydantic import BaseModel
 
 from app.assistant import ask
@@ -19,6 +20,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Telematics AI Assistant", lifespan=lifespan)
+
+ASK_DEADLINE_SECONDS = 45
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,12 +57,23 @@ async def ask_endpoint(request: AskRequest, auth_token: str = Depends(get_bearer
     history = conversation_store.get_messages(request.conversation_id) if request.conversation_id else []
 
     try:
-        answer, updated_history = await ask(
-            request.question,
-            device_id=request.device_id,
-            history=history,
-            auth_token=auth_token,
+        answer, updated_history = await asyncio.wait_for(
+            ask(
+                request.question,
+                device_id=request.device_id,
+                history=history,
+                auth_token=auth_token,
+            ),
+            timeout=ASK_DEADLINE_SECONDS,
         )
+    except (asyncio.TimeoutError, APITimeoutError) as exc:
+        # One question can involve up to three model calls plus a tool call, each of which
+        # can stall when Gemini is under load. Bound the whole thing so the dashboard gets
+        # an answer -- even a failure -- instead of a typing indicator that never ends.
+        raise HTTPException(
+            status_code=504,
+            detail="The assistant took too long to respond (the model is slow right now). Please try again in a moment.",
+        ) from exc
     except APIStatusError as exc:
         # 503 is Gemini's own "temporarily overloaded" response -- common on the free
         # tier -- and worth a plain-language message instead of the raw SDK repr.

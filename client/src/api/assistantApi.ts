@@ -34,7 +34,8 @@ export async function askAssistant(
   }
 
   // 502 = the request got through our limiter, but Gemini itself rejected it (its own rate limit).
-  if (response.status === 502) {
+  // 504 = the question hit the assistant's overall deadline; its detail already says so.
+  if (response.status === 502 || response.status === 504) {
     const problem = await response.json().catch(() => null);
     if (typeof problem?.detail === "string" && problem.detail.includes("429")) {
       throw new AssistantRateLimitError();

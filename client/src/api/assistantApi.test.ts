@@ -57,6 +57,17 @@ describe("askAssistant", () => {
     await expect(askAssistant("how many?")).rejects.toBeInstanceOf(AssistantRateLimitError);
   });
 
+  it("shows the assistant's own message when a question times out with a 504", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({ status: 504, body: { detail: "The assistant took too long to respond (the model is slow right now)." } }),
+    );
+
+    const promise = askAssistant("how many?");
+    await expect(promise).rejects.toThrow(/took too long to respond/);
+    await expect(promise).rejects.not.toBeInstanceOf(AssistantRateLimitError);
+  });
+
   it("throws a generic error for a non-rate-limit 502", async () => {
     vi.stubGlobal("fetch", mockFetch({ status: 502, body: { detail: "Assistant failed: connection refused" } }));
 
