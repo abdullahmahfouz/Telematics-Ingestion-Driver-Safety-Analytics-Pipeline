@@ -127,7 +127,7 @@ public sealed class Route
     /// </summary>
     public static Route ForDevice(string deviceId)
     {
-        Route[] routes = [DonValleyParkway(), GardinerExpressway(), AllenRoad(), Highway404()];
+        Route[] routes = [DonValleyParkway(), GardinerExpressway(), Highway427(), Highway401()];
 
         var hash = 0;
         foreach (var c in deviceId)
@@ -139,15 +139,15 @@ public sealed class Route
     }
 
     /// <summary>Route names accepted by <see cref="ByName"/>, for the simulator's --route flag.</summary>
-    public static readonly IReadOnlyList<string> Names = ["dvp", "gardiner", "allen", "404"];
+    public static readonly IReadOnlyList<string> Names = ["dvp", "gardiner", "427", "401"];
 
     /// <summary>The named route, or null if the name isn't one of <see cref="Names"/>.</summary>
     public static Route? ByName(string name) => name.ToLowerInvariant() switch
     {
         "dvp" => DonValleyParkway(),
         "gardiner" => GardinerExpressway(),
-        "allen" => AllenRoad(),
-        "404" => Highway404(),
+        "427" => Highway427(),
+        "401" => Highway401(),
         _ => null,
     };
 
@@ -290,76 +290,119 @@ public sealed class Route
         new GeoPoint(43.638111, -79.455226),
     ]);
 
-    /// <summary>Southbound along a real stretch of Allen Road in Toronto, validated the
-    /// same way as <see cref="DonValleyParkway"/>.</summary>
-    public static Route AllenRoad() => new(
+    /// <summary>A sweeping stretch of Highway 427 through its interchange with Highway 401 in
+    /// Etobicoke (a freeway-to-freeway connector, not straight mainline), validated the same way
+    /// as <see cref="DonValleyParkway"/>. It bows roughly 590 m away from the straight line
+    /// between its endpoints, so on the map it reads as a curve rather than a straight road.</summary>
+    public static Route Highway427() => new(
     [
-        new GeoPoint(43.729952, -79.442954),
-        new GeoPoint(43.729988, -79.442882),
-        new GeoPoint(43.730164, -79.442551),
-        new GeoPoint(43.730436, -79.442133),
-        new GeoPoint(43.730708, -79.441741),
-        new GeoPoint(43.731460, -79.440562),
-        new GeoPoint(43.731744, -79.440142),
-        new GeoPoint(43.732029, -79.439734),
-        new GeoPoint(43.732652, -79.438930),
-        new GeoPoint(43.732883, -79.438547),
-        new GeoPoint(43.733514, -79.437501),
-        new GeoPoint(43.734447, -79.435868),
-        new GeoPoint(43.735289, -79.434454),
-        new GeoPoint(43.735691, -79.433776),
-        new GeoPoint(43.735848, -79.433521),
-        new GeoPoint(43.735874, -79.433477),
-        new GeoPoint(43.736731, -79.432009),
-        new GeoPoint(43.737528, -79.430645),
-        new GeoPoint(43.737866, -79.430063),
-        new GeoPoint(43.738004, -79.429806),
-        new GeoPoint(43.738640, -79.428729),
-        new GeoPoint(43.740303, -79.425942),
-        new GeoPoint(43.740339, -79.425889),
-        new GeoPoint(43.740408, -79.425619),
-        new GeoPoint(43.740847, -79.424767),
-        new GeoPoint(43.741045, -79.424256),
-        new GeoPoint(43.741094, -79.423898),
-        new GeoPoint(43.741093, -79.423625),
-        new GeoPoint(43.741105, -79.423390),
+        new GeoPoint(43.672341, -79.577957),
+        new GeoPoint(43.672374, -79.578216),
+        new GeoPoint(43.672396, -79.578484),
+        new GeoPoint(43.672406, -79.578674),
+        new GeoPoint(43.672410, -79.578858),
+        new GeoPoint(43.672407, -79.579076),
+        new GeoPoint(43.672402, -79.579263),
+        new GeoPoint(43.672390, -79.579485),
+        new GeoPoint(43.672379, -79.579677),
+        new GeoPoint(43.672360, -79.579879),
+        new GeoPoint(43.672342, -79.580050),
+        new GeoPoint(43.672308, -79.580320),
+        new GeoPoint(43.672277, -79.580572),
+        new GeoPoint(43.672183, -79.581353),
+        new GeoPoint(43.672175, -79.581414),
+        new GeoPoint(43.672131, -79.581730),
+        new GeoPoint(43.671878, -79.583598),
+        new GeoPoint(43.671833, -79.583927),
+        new GeoPoint(43.671659, -79.585223),
+        new GeoPoint(43.671619, -79.585529),
+        new GeoPoint(43.671591, -79.585805),
+        new GeoPoint(43.671572, -79.586097),
+        new GeoPoint(43.671560, -79.586375),
+        new GeoPoint(43.671563, -79.586740),
+        new GeoPoint(43.671575, -79.587071),
+        new GeoPoint(43.671621, -79.587530),
+        new GeoPoint(43.671652, -79.587765),
+        new GeoPoint(43.671693, -79.588000),
+        new GeoPoint(43.671749, -79.588196),
+        new GeoPoint(43.671819, -79.588387),
+        new GeoPoint(43.671834, -79.588440),
+        new GeoPoint(43.671888, -79.588642),
+        new GeoPoint(43.671950, -79.588846),
+        new GeoPoint(43.672032, -79.589067),
+        new GeoPoint(43.672125, -79.589284),
+        new GeoPoint(43.672192, -79.589436),
+        new GeoPoint(43.672271, -79.589587),
+        new GeoPoint(43.672357, -79.589748),
+        new GeoPoint(43.672438, -79.589889),
+        new GeoPoint(43.672613, -79.590144),
+        new GeoPoint(43.672793, -79.590374),
+        new GeoPoint(43.672970, -79.590580),
+        new GeoPoint(43.673057, -79.590674),
+        new GeoPoint(43.673157, -79.590769),
+        new GeoPoint(43.673370, -79.590953),
+        new GeoPoint(43.673611, -79.591153),
+        new GeoPoint(43.673818, -79.591286),
+        new GeoPoint(43.674016, -79.591412),
+        new GeoPoint(43.674255, -79.591550),
+        new GeoPoint(43.674510, -79.591675),
+        new GeoPoint(43.674748, -79.591781),
+        new GeoPoint(43.674948, -79.591858),
+        new GeoPoint(43.675212, -79.591947),
+        new GeoPoint(43.675411, -79.592001),
+        new GeoPoint(43.675648, -79.592048),
+        new GeoPoint(43.675954, -79.592102),
+        new GeoPoint(43.676280, -79.592148),
+        new GeoPoint(43.676517, -79.592187),
+        new GeoPoint(43.676772, -79.592228),
+        new GeoPoint(43.677653, -79.592377),
+        new GeoPoint(43.678768, -79.592562),
+        new GeoPoint(43.678931, -79.592594),
+        new GeoPoint(43.679129, -79.592636),
+        new GeoPoint(43.679340, -79.592687),
+        new GeoPoint(43.679562, -79.592748),
+        new GeoPoint(43.679755, -79.592810),
+        new GeoPoint(43.680029, -79.592922),
+        new GeoPoint(43.680282, -79.593037),
+        new GeoPoint(43.680523, -79.593164),
+        new GeoPoint(43.680744, -79.593291),
+        new GeoPoint(43.681007, -79.593465),
+        new GeoPoint(43.681263, -79.593657),
+        new GeoPoint(43.681576, -79.593930),
     ]);
 
-    /// <summary>Northbound along a real mainline stretch of Highway 404 in Toronto, validated
-    /// the same way as <see cref="DonValleyParkway"/>.</summary>
-    public static Route Highway404() => new(
+    /// <summary>Eastbound along a real mainline stretch of Highway 401 in Toronto's east end,
+    /// validated the same way as <see cref="DonValleyParkway"/>. Bends through about 70
+    /// degrees, bowing roughly 430 m away from the straight line between its endpoints.</summary>
+    public static Route Highway401() => new(
     [
-        new GeoPoint(43.765673, -79.338646),
-        new GeoPoint(43.765725, -79.338415),
-        new GeoPoint(43.765817, -79.338178),
-        new GeoPoint(43.765892, -79.338055),
-        new GeoPoint(43.765979, -79.337932),
-        new GeoPoint(43.766085, -79.337807),
-        new GeoPoint(43.766167, -79.337726),
-        new GeoPoint(43.766252, -79.337659),
-        new GeoPoint(43.766341, -79.337605),
-        new GeoPoint(43.766407, -79.337572),
-        new GeoPoint(43.766499, -79.337541),
-        new GeoPoint(43.766601, -79.337520),
-        new GeoPoint(43.766684, -79.337512),
-        new GeoPoint(43.766771, -79.337508),
-        new GeoPoint(43.766891, -79.337508),
-        new GeoPoint(43.767637, -79.337564),
-        new GeoPoint(43.768350, -79.337694),
-        new GeoPoint(43.769124, -79.337952),
-        new GeoPoint(43.769486, -79.338082),
-        new GeoPoint(43.770061, -79.338309),
-        new GeoPoint(43.770772, -79.338528),
-        new GeoPoint(43.771502, -79.338689),
-        new GeoPoint(43.772633, -79.338939),
-        new GeoPoint(43.773892, -79.339223),
-        new GeoPoint(43.775216, -79.339487),
-        new GeoPoint(43.776413, -79.339690),
-        new GeoPoint(43.777600, -79.339847),
-        new GeoPoint(43.778864, -79.340027),
-        new GeoPoint(43.779224, -79.340021),
-        new GeoPoint(43.780507, -79.340236),
-        new GeoPoint(43.781389, -79.340421),
-        new GeoPoint(43.783174, -79.340847),
+        new GeoPoint(43.798053, -79.162731),
+        new GeoPoint(43.796974, -79.159583),
+        new GeoPoint(43.796840, -79.159239),
+        new GeoPoint(43.796307, -79.157665),
+        new GeoPoint(43.796083, -79.157000),
+        new GeoPoint(43.795764, -79.155987),
+        new GeoPoint(43.795531, -79.154990),
+        new GeoPoint(43.795369, -79.153804),
+        new GeoPoint(43.795306, -79.153015),
+        new GeoPoint(43.795289, -79.152335),
+        new GeoPoint(43.795281, -79.152131),
+        new GeoPoint(43.795285, -79.151525),
+        new GeoPoint(43.795293, -79.151101),
+        new GeoPoint(43.795376, -79.150293),
+        new GeoPoint(43.795518, -79.149254),
+        new GeoPoint(43.795640, -79.148646),
+        new GeoPoint(43.795762, -79.148143),
+        new GeoPoint(43.795926, -79.147494),
+        new GeoPoint(43.796149, -79.146845),
+        new GeoPoint(43.796371, -79.146243),
+        new GeoPoint(43.796758, -79.145399),
+        new GeoPoint(43.797089, -79.144773),
+        new GeoPoint(43.797562, -79.143914),
+        new GeoPoint(43.798009, -79.143244),
+        new GeoPoint(43.798973, -79.141909),
+        new GeoPoint(43.799338, -79.141385),
+        new GeoPoint(43.799989, -79.140448),
+        new GeoPoint(43.800299, -79.139969),
     ]);
 }

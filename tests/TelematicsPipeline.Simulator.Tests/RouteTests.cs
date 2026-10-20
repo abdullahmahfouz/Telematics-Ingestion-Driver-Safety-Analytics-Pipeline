@@ -60,8 +60,8 @@ public class RouteTests
     {
         yield return [Route.DonValleyParkway()];
         yield return [Route.GardinerExpressway()];
-        yield return [Route.AllenRoad()];
-        yield return [Route.Highway404()];
+        yield return [Route.Highway427()];
+        yield return [Route.Highway401()];
     }
 
     [Theory]
@@ -136,6 +136,35 @@ public class RouteTests
         var starts = Route.Names.Select(name => Route.ByName(name)!.PositionAt(0).Position).Distinct().Count();
 
         Assert.Equal(Route.Names.Count, starts);
+    }
+
+    [Theory]
+    [MemberData(nameof(AllNamedRoutes))]
+    public void EveryNamedRouteVisiblyBendsAwayFromAStraightLine(Route route)
+    {
+        // Guards the "why is it a straight line" complaint. A freeway can be validly smooth and
+        // still be dull on a map -- Allen Road bows only ~58 m from the straight line between
+        // its endpoints over 2 km. Measure how far the trail strays from that chord instead.
+        var start = route.PositionAt(0).Position;
+        var end = route.PositionAt(route.TotalMetres).Position;
+
+        // Local flat projection, metres east/north of the start -- accurate to well under a
+        // metre over 2 km, which is plenty for a 120 m threshold.
+        static (double X, double Y) Project(GeoPoint origin, GeoPoint point) => (
+            (point.Longitude - origin.Longitude) * 111_320 * Math.Cos(origin.Latitude * Math.PI / 180),
+            (point.Latitude - origin.Latitude) * 111_320);
+
+        var (endX, endY) = Project(start, end);
+        var chordLength = Math.Sqrt(endX * endX + endY * endY);
+
+        var maxBow = 0.0;
+        for (var metres = 0.0; metres <= route.TotalMetres; metres += 20)
+        {
+            var (x, y) = Project(start, route.PositionAt(metres).Position);
+            maxBow = Math.Max(maxBow, Math.Abs(endX * y - endY * x) / chordLength);
+        }
+
+        Assert.True(maxBow >= 120, $"route only bows {maxBow:F0} m from a straight line -- it will look like one on the map");
     }
 
     [Fact]

@@ -24,10 +24,10 @@ It's a portfolio project built to demonstrate the kind of engineering a fleet-te
 ## Why this project
 
 - **Safety thresholds aren't guessed.** Harsh braking (`-0.4g`), cornering (`±0.45g`), and acceleration (`0.35g`) all match the example thresholds in Geotab's own MyGeotab Rule Conditions documentation.
-- **The demo data is physically real, not random.** The included trip simulator derives every G-force reading from actual speed deltas and yaw rate along real Toronto roads (Don Valley Parkway, Gardiner Expressway, Allen Road, Highway 404), not hardcoded noise — a dry run predicts exactly how many harsh events the API should detect, and it does.
+- **The demo data is physically real, not random.** The included trip simulator derives every G-force reading from actual speed deltas and yaw rate along real Toronto-area freeways (Don Valley Parkway, Gardiner Expressway, Highway 427, Highway 401), not hardcoded noise — a dry run predicts exactly how many harsh events the API should detect, and it does.
 - **Every layer is authenticated.** Dashboard operators log in with a password (JWT, rate-limited per source IP); devices authenticate with a per-device API key that can only post under its own device ID. Authentication is not yet the same thing as per-user data isolation — see [Trade-offs / next steps](#trade-offs--next-steps).
 - **The Redis leaderboard is self-healing.** It's a derived view over Postgres, not a second source of truth: on every API startup it's rebuilt from a fresh Postgres aggregate, so a Redis restart or an outage mid-ingest can't leave it permanently wrong. It's exposed via the API; the dashboard itself shows per-device stats rather than a cross-fleet ranking.
-- **135 automated tests**, including tests that run against real PostgreSQL and Redis instances rather than mocks, specifically to catch bugs a mock would hide.
+- **140 automated tests**, including tests that run against real PostgreSQL and Redis instances rather than mocks, specifically to catch bugs a mock would hide.
 
 ## Architecture
 
@@ -164,14 +164,18 @@ dotnet run -- --device b2A83F1 --api-key <key>   # actually POST the trip to the
 Each device is assigned one of four routes by a hash of its ID, so the same device always
 drives the same road. Hashing can't guarantee that two particular devices differ, so to give
 a fleet four distinct trails pick the road explicitly with `--route`
-(`dvp`, `gardiner`, `allen` or `404`):
+(`dvp`, `gardiner`, `427` or `401`):
 
 ```bash
-dotnet run -- --device FLEET-101 --route allen --api-key <key>
+dotnet run -- --device FLEET-101 --route 427 --api-key <key>
 dotnet run -- --device FLEET-102 --route dvp --api-key <key>
 dotnet run -- --device FLEET-103 --route gardiner --api-key <key>
-dotnet run -- --device b2A83F1 --route 404 --api-key <key>
+dotnet run -- --device b2A83F1 --route 401 --api-key <key>
 ```
+
+Every route is checked by the test suite for two things: normal driving on it never crosses a
+harsh-event threshold, and it bows at least 120 m away from a straight line, so the trail on
+the map is a visible curve rather than a ruler line.
 
 ## Usage
 
@@ -224,10 +228,10 @@ of it comes from one root-level `.env` (see `.env.example`) instead.
 ## Development & testing
 
 ```bash
-# All .NET tests (API + simulator) — 98 tests, includes real Postgres/Redis integration tests
+# All .NET tests (API + simulator) — 102 tests, includes real Postgres/Redis integration tests
 dotnet test
 
-# Frontend tests — 37 tests
+# Frontend tests — 38 tests
 cd client && npm test
 
 # Type-check the frontend
