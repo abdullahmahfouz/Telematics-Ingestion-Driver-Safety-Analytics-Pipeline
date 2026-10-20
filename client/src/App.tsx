@@ -17,6 +17,11 @@ import {
 import { clearToken, getToken, SessionExpiredError } from "./api/authToken";
 import type { TelematicsRecord } from "./types/telematics";
 
+// The most the API returns per request. A whole simulated trip is 86 readings, so this loads
+// all of it; with fewer the map shows only the tail end of the drive, which is usually a
+// short, nearly straight stretch.
+const RECENT_READINGS_LIMIT = 100;
+
 function App() {
   const [deviceId, setDeviceId] = useState("b2A83F1");
   const [deviceIdInput, setDeviceIdInput] = useState("b2A83F1");
@@ -53,7 +58,7 @@ function App() {
     setError(null);
     try {
       const [recent, braking, cornering, acceleration] = await Promise.all([
-        getRecentRecords(deviceId, 20),
+        getRecentRecords(deviceId, RECENT_READINGS_LIMIT),
         getHarshBrakingCount(deviceId, 24),
         getHarshCorneringCount(deviceId, 24),
         getHarshAccelerationCount(deviceId, 24),

@@ -78,25 +78,39 @@ export function TripMap({ records }: TripMapProps) {
       map.once("load", drawTrail);
     }
 
-    chronological.forEach((record) => {
-      const isHarsh =
-        isHarshBraking(record.accelerationXG) ||
-        isHarshCornering(record.accelerationYG) ||
-        isHarshAcceleration(record.accelerationXG);
-
-      const marker = new mapboxgl.Marker({
-        color: isHarsh ? themeColor("--danger-text") : themeColor("--success-text"),
-      })
+    // A pin per reading would bury the trail (a 1 Hz trip is dozens of pins, and every idle
+    // second stacks another on the same spot), so the line carries the route and pins mark
+    // only what matters: where the trip started, where it is now, and each harsh event.
+    const addMarker = (record: TelematicsRecord, color: string, label: string) => {
+      const marker = new mapboxgl.Marker({ color })
         .setLngLat([record.longitude, record.latitude])
         .setPopup(
           new mapboxgl.Popup({ offset: 12 }).setText(
-            `${new Date(record.timestamp).toLocaleTimeString()} — ${record.speedKmh.toFixed(1)} km/h`,
+            `${label} — ${new Date(record.timestamp).toLocaleTimeString()}, ${record.speedKmh.toFixed(1)} km/h`,
           ),
         )
         .addTo(map);
 
       markersRef.current.push(marker);
+    };
+
+    addMarker(chronological[0], themeColor("--success-text"), "Start");
+
+    chronological.forEach((record) => {
+      const events = [
+        isHarshBraking(record.accelerationXG) && "Harsh braking",
+        isHarshCornering(record.accelerationYG) && "Harsh cornering",
+        isHarshAcceleration(record.accelerationXG) && "Harsh acceleration",
+      ].filter(Boolean);
+
+      if (events.length > 0) {
+        addMarker(record, themeColor("--danger-text"), events.join(" + "));
+      }
     });
+
+    if (chronological.length > 1) {
+      addMarker(chronological[chronological.length - 1], themeColor("--secondary"), "Latest");
+    }
 
     const bounds = coordinates.reduce(
       (b, coord) => b.extend(coord),
