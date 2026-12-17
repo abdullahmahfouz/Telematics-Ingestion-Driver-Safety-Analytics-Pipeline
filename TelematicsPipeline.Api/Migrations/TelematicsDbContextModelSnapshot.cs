@@ -47,6 +47,9 @@ namespace TelematicsPipeline.Api.Migrations
                     b.HasIndex("DeviceId")
                         .IsUnique();
 
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
                     b.ToTable("DeviceApiKeys");
                 });
 
@@ -122,6 +125,8 @@ namespace TelematicsPipeline.Api.Migrations
                         .HasAnnotation("Relational:JsonPropertyName", "timestamp");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "Timestamp");
 
                     b.ToTable("TelematicsRecords");
                 });

@@ -17,6 +17,11 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 
 builder.Services.AddControllers();
+
+// Unhandled exceptions become a plain RFC 7807 500 with no internals. Docker Compose runs the
+// API in Development (for auto-migrate/seed), where ASP.NET Core would otherwise return the
+// full stack trace to the caller. The exception is still logged in full.
+builder.Services.AddProblemDetails();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -88,6 +93,8 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
@@ -143,3 +150,6 @@ static async Task RebuildLeaderboardAsync(IServiceProvider services)
     var counts = await queryService.GetHarshEventCountsByDeviceAsync();
     await leaderboard.RebuildAsync(counts);
 }
+
+// Lets the integration tests boot the real app with WebApplicationFactory<Program>.
+public partial class Program;

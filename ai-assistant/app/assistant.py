@@ -95,8 +95,14 @@ async def ask(
     messages.append(response_message.model_dump(exclude_none=True))
 
     for tool_call in tool_calls:
-        arguments = json.loads(tool_call.function.arguments)
-        result = await call_tool(tool_call.function.name, arguments, auth_token)
+        try:
+            arguments = json.loads(tool_call.function.arguments)
+        except json.JSONDecodeError:
+            # The model occasionally emits malformed arguments. Report it as this one tool's
+            # result rather than failing the whole question.
+            result = json.dumps({"error": f"Invalid JSON arguments for {tool_call.function.name}"})
+        else:
+            result = await call_tool(tool_call.function.name, arguments, auth_token)
         messages.append(
             {
                 "role": "tool",

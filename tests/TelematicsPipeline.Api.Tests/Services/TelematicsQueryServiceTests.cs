@@ -14,8 +14,7 @@ namespace TelematicsPipeline.Api.Tests.Services;
 [Collection("Shared Postgres/Redis")]
 public class TelematicsQueryServiceTests : IAsyncLifetime
 {
-    private const string TestConnectionString =
-        "Host=127.0.0.1;Port=5432;Database=telematics_pipeline_test;Username=Abdullah";
+    private static readonly string TestConnectionString = TestDatabase.ConnectionString;
 
     private TelematicsDbContext _db = null!;
     private TelematicsQueryService _service = null!;
@@ -177,5 +176,58 @@ public class TelematicsQueryServiceTests : IAsyncLifetime
         var deviceIds = await _service.GetKnownDeviceIdsAsync();
 
         Assert.Equal(["device-j", "device-i"], deviceIds);
+    }
+
+    [Fact]
+    public async Task GetHarshBrakingEventCountAsync_ConsecutiveHarshReadings_CountAsOneEvent()
+    {
+        // One 3-second brake sampled at 1 Hz is one event, not three.
+        var start = DateTimeOffset.UtcNow.AddMinutes(-5);
+        _db.TelematicsRecords.AddRange(
+            MakeRecord("device-k", start, accelerationXG: -0.62),
+            MakeRecord("device-k", start.AddSeconds(1), accelerationXG: -0.71),
+            MakeRecord("device-k", start.AddSeconds(2), accelerationXG: -0.55));
+        await _db.SaveChangesAsync();
+
+        var count = await _service.GetHarshBrakingEventCountAsync("device-k", sinceHours: 24);
+
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task GetHarshBrakingEventCountAsync_SeparateManoeuvres_CountSeparately()
+    {
+        var start = DateTimeOffset.UtcNow.AddMinutes(-5);
+        _db.TelematicsRecords.AddRange(
+            // a normal reading in between ends the first event
+            MakeRecord("device-l", start, accelerationXG: -0.62),
+            MakeRecord("device-l", start.AddSeconds(1), accelerationXG: 0.02),
+            MakeRecord("device-l", start.AddSeconds(2), accelerationXG: -0.62),
+            // so does a gap longer than HarshEventGrouping.MaxGapWithinEvent
+            MakeRecord("device-l", start.AddSeconds(60), accelerationXG: -0.62));
+        // another device braking at the same moment is its own event
+        _db.TelematicsRecords.Add(MakeRecord("device-m", start.AddSeconds(3), accelerationXG: -0.62));
+        await _db.SaveChangesAsync();
+
+        var count = await _service.GetHarshBrakingEventCountAsync("device-l", sinceHours: 24);
+
+        Assert.Equal(3, count);
+    }
+
+    [Fact]
+    public async Task GetHarshEventCountsByDeviceAsync_GroupsConsecutiveReadingsLikeIngestDoes()
+    {
+        // The leaderboard is rebuilt from this on startup, so it must group the same way the
+        // live ingest path does or a restart would inflate every device's score.
+        var start = DateTimeOffset.UtcNow.AddMinutes(-5);
+        _db.TelematicsRecords.AddRange(
+            MakeRecord("device-n", start, accelerationXG: -0.62, accelerationYG: 0.58),
+            MakeRecord("device-n", start.AddSeconds(1), accelerationXG: -0.62, accelerationYG: 0.58),
+            MakeRecord("device-n", start.AddSeconds(2), accelerationXG: 0.4));
+        await _db.SaveChangesAsync();
+
+        var counts = await _service.GetHarshEventCountsByDeviceAsync();
+
+        Assert.Equal(3, counts["device-n"]); // one brake + one corner + one acceleration
     }
 }

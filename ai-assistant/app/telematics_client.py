@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 import httpx
 
 from app.config import settings
@@ -13,6 +15,12 @@ class TelematicsClient:
         self._client = httpx.AsyncClient(base_url=settings.telematics_api_base_url, timeout=10.0)
 
     @staticmethod
+    def _device_path(device_id: str) -> str:
+        # device_id comes from the model, so escape it: "../leaderboard" or "a?x=1" must stay
+        # one path segment, not reach a different endpoint.
+        return "/" + quote(device_id, safe="")
+
+    @staticmethod
     def _auth_headers(auth_token: str | None) -> dict[str, str]:
         # The API's read endpoints require the same user JWT the dashboard used to call
         # /ask, so the assistant only ever sees data its caller was already allowed to see.
@@ -20,7 +28,7 @@ class TelematicsClient:
 
     async def get_recent_records(self, device_id: str, limit: int = 10, auth_token: str | None = None) -> list[dict]:
         response = await self._client.get(
-            f"/{device_id}/recent", params={"limit": limit}, headers=self._auth_headers(auth_token)
+            f"{self._device_path(device_id)}/recent", params={"limit": limit}, headers=self._auth_headers(auth_token)
         )
         response.raise_for_status()
         return response.json()
@@ -29,7 +37,7 @@ class TelematicsClient:
         self, device_id: str, since_hours: int = 24, auth_token: str | None = None
     ) -> dict:
         response = await self._client.get(
-            f"/{device_id}/harsh-braking-count",
+            f"{self._device_path(device_id)}/harsh-braking-count",
             params={"sinceHours": since_hours},
             headers=self._auth_headers(auth_token),
         )
@@ -40,7 +48,7 @@ class TelematicsClient:
         self, device_id: str, since_hours: int = 24, auth_token: str | None = None
     ) -> dict:
         response = await self._client.get(
-            f"/{device_id}/harsh-cornering-count",
+            f"{self._device_path(device_id)}/harsh-cornering-count",
             params={"sinceHours": since_hours},
             headers=self._auth_headers(auth_token),
         )
@@ -51,7 +59,7 @@ class TelematicsClient:
         self, device_id: str, since_hours: int = 24, auth_token: str | None = None
     ) -> dict:
         response = await self._client.get(
-            f"/{device_id}/harsh-acceleration-count",
+            f"{self._device_path(device_id)}/harsh-acceleration-count",
             params={"sinceHours": since_hours},
             headers=self._auth_headers(auth_token),
         )

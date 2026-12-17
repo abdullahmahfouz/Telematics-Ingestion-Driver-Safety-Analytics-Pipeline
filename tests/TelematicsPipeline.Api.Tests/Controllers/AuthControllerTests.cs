@@ -17,8 +17,7 @@ namespace TelematicsPipeline.Api.Tests.Controllers;
 [Collection("Shared Postgres/Redis")]
 public class AuthControllerTests : IAsyncLifetime
 {
-    private const string TestConnectionString =
-        "Host=127.0.0.1;Port=5432;Database=telematics_pipeline_test;Username=Abdullah";
+    private static readonly string TestConnectionString = TestDatabase.ConnectionString;
 
     private TelematicsDbContext _db = null!;
     private AuthController _controller = null!;
