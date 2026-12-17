@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using TelematicsPipeline.Api.Auth;
 using TelematicsPipeline.Api.Caching;
 using TelematicsPipeline.Api.Models;
@@ -39,45 +40,67 @@ public sealed class TelematicsController(
             return Forbid(ApiKeyAuthenticationDefaults.Scheme);
         }
 
-        db.TelematicsRecords.Add(record);
+        // Two things the device doesn't get to decide:
+        //  - Id is the database's primary key. Inserting a client-sent "id" bypasses the identity
+        //    sequence, so a later normal insert from any device collides with it (duplicate key, 500).
+        //  - Timestamp offset. Npgsql only writes offset-0 DateTimeOffsets to timestamptz, so a
+        //    device reporting local time ("-05:00") used to 500. Same instant, stored as UTC.
+        var reading = record with { Id = 0, Timestamp = record.Timestamp.ToUniversalTime() };
+
+        var isHarshBraking = HarshBrakingDetector.IsHarshBraking(reading);
+        var isHarshCornering = HarshCorneringDetector.IsHarshCornering(reading);
+        var isHarshAcceleration = HarshAccelerationDetector.IsHarshAcceleration(reading);
+
+        // A single hard brake spans several 1 Hz readings. Look up this device's previous reading
+        // (only when this one is harsh at all) so a continuing manoeuvre isn't counted again.
+        TelematicsRecord? previous = null;
+        if (isHarshBraking || isHarshCornering || isHarshAcceleration)
+        {
+            previous = await db.TelematicsRecords.AsNoTracking()
+                .Where(p => p.DeviceId == reading.DeviceId && p.Timestamp < reading.Timestamp)
+                .OrderByDescending(p => p.Timestamp)
+                .FirstOrDefaultAsync();
+        }
+
+        db.TelematicsRecords.Add(reading);
         await db.SaveChangesAsync();
-        var deviceIdForLog = SanitizeForLog(record.DeviceId);
+        var deviceIdForLog = SanitizeForLog(reading.DeviceId);
 
         logger.LogInformation(
             "Ingested {DeviceId} @ {Timestamp:O}: {SpeedKmh} km/h, idling={IsIdling} (row id {Id})",
-            deviceIdForLog, record.Timestamp, record.SpeedKmh, record.IsIdling, record.Id);
+            deviceIdForLog, reading.Timestamp, reading.SpeedKmh, reading.IsIdling, reading.Id);
 
         var harshEvents = 0;
 
-        if (HarshBrakingDetector.IsHarshBraking(record))
+        if (isHarshBraking && HarshEventGrouping.StartsNewEvent(HarshBrakingDetector.IsHarshBraking, reading, previous))
         {
             harshEvents++;
             logger.LogWarning(
                 "Harsh braking detected for {DeviceId} @ {Timestamp:O}: {AccelerationXG}g",
-                deviceIdForLog, record.Timestamp, record.AccelerationXG);
+                deviceIdForLog, reading.Timestamp, reading.AccelerationXG);
         }
 
-        if (HarshCorneringDetector.IsHarshCornering(record))
+        if (isHarshCornering && HarshEventGrouping.StartsNewEvent(HarshCorneringDetector.IsHarshCornering, reading, previous))
         {
             harshEvents++;
             logger.LogWarning(
                 "Harsh cornering detected for {DeviceId} @ {Timestamp:O}: {AccelerationYG}g",
-                deviceIdForLog, record.Timestamp, record.AccelerationYG);
+                deviceIdForLog, reading.Timestamp, reading.AccelerationYG);
         }
 
-        if (HarshAccelerationDetector.IsHarshAcceleration(record))
+        if (isHarshAcceleration && HarshEventGrouping.StartsNewEvent(HarshAccelerationDetector.IsHarshAcceleration, reading, previous))
         {
             harshEvents++;
             logger.LogWarning(
                 "Harsh acceleration detected for {DeviceId} @ {Timestamp:O}: {AccelerationXG}g",
-                deviceIdForLog, record.Timestamp, record.AccelerationXG);
+                deviceIdForLog, reading.Timestamp, reading.AccelerationXG);
         }
 
         // Deliberately after SaveChangesAsync: the row is already durable in Postgres, so a
         // Redis failure here costs a leaderboard increment, not the reading itself.
-        await leaderboard.RecordHarshEventsAsync(record.DeviceId, harshEvents);
+        await leaderboard.RecordHarshEventsAsync(reading.DeviceId, harshEvents);
 
-        return Accepted(record);
+        return Accepted(reading);
     }
 
     private static string SanitizeForLog(string value) =>

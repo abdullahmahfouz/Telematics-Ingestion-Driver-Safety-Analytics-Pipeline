@@ -25,8 +25,7 @@ namespace TelematicsPipeline.Api.Tests.Controllers;
 [Collection("Shared Postgres/Redis")]
 public class TelematicsControllerTests : IAsyncLifetime
 {
-    private const string TestConnectionString =
-        "Host=127.0.0.1;Port=5432;Database=telematics_pipeline_test;Username=Abdullah";
+    private static readonly string TestConnectionString = TestDatabase.ConnectionString;
     private const string TestRedisConnectionString = "localhost:6379,defaultDatabase=1,abortConnect=false";
 
     private TelematicsDbContext _db = null!;
@@ -146,5 +145,70 @@ public class TelematicsControllerTests : IAsyncLifetime
 
         var entries = await _leaderboard.GetTopAsync(10);
         Assert.DoesNotContain(entries, e => e.DeviceId == "device-d");
+    }
+
+    [Fact]
+    public async Task Ingest_ClientSuppliedId_IsIgnored_SoLaterInsertsStillSucceed()
+    {
+        // Regression: the body's "id" used to be inserted as the primary key. Posting the id the
+        // identity sequence will hand out next made the very next normal insert, from any device,
+        // fail with a duplicate key.
+        AuthenticateAsDashboardUser();
+        await _controller.Ingest(MakeRecord("device-e"));
+        var lastId = await _db.TelematicsRecords.MaxAsync(r => r.Id);
+
+        var poisoned = await _controller.Ingest(MakeRecord("device-e") with { Id = lastId + 1 });
+        var next = await _controller.Ingest(MakeRecord("device-f"));
+
+        Assert.IsType<AcceptedResult>(poisoned);
+        Assert.IsType<AcceptedResult>(next);
+        Assert.Equal(3, await _db.TelematicsRecords.CountAsync());
+    }
+
+    [Fact]
+    public async Task Ingest_NonUtcTimestamp_IsStoredAsTheSameInstantInUtc()
+    {
+        // Regression: Npgsql refuses to write a DateTimeOffset with a non-zero offset to a
+        // timestamptz column, so a device reporting local time used to get a 500.
+        AuthenticateAsDashboardUser();
+        var torontoMorning = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.FromHours(-5));
+
+        var result = await _controller.Ingest(MakeRecord("device-g") with { Timestamp = torontoMorning });
+
+        Assert.IsType<AcceptedResult>(result);
+        var stored = await _db.TelematicsRecords.AsNoTracking().SingleAsync(r => r.DeviceId == "device-g");
+        Assert.Equal(torontoMorning, stored.Timestamp); // same instant
+        Assert.Equal(TimeSpan.Zero, stored.Timestamp.Offset);
+    }
+
+    [Fact]
+    public async Task Ingest_OneHardBrakeAcrossConsecutiveReadings_CountsAsOneEvent()
+    {
+        // Regression: every reading over the threshold used to add 1, so a 3-second brake
+        // sampled at 1 Hz scored as 3 harsh events.
+        AuthenticateAsDashboardUser();
+        var start = DateTimeOffset.UtcNow.AddMinutes(-1);
+
+        for (var second = 0; second < 3; second++)
+        {
+            await _controller.Ingest(MakeRecord("device-h", accelerationXG: -0.62) with { Timestamp = start.AddSeconds(second) });
+        }
+
+        var entries = await _leaderboard.GetTopAsync(10);
+        Assert.Contains(entries, e => e.DeviceId == "device-h" && e.HarshEventCount == 1);
+    }
+
+    [Fact]
+    public async Task Ingest_HardBrakesSeparatedByNormalDriving_CountSeparately()
+    {
+        AuthenticateAsDashboardUser();
+        var start = DateTimeOffset.UtcNow.AddMinutes(-1);
+
+        await _controller.Ingest(MakeRecord("device-i", accelerationXG: -0.62) with { Timestamp = start });
+        await _controller.Ingest(MakeRecord("device-i", accelerationXG: 0.02) with { Timestamp = start.AddSeconds(1) });
+        await _controller.Ingest(MakeRecord("device-i", accelerationXG: -0.62) with { Timestamp = start.AddSeconds(2) });
+
+        var entries = await _leaderboard.GetTopAsync(10);
+        Assert.Contains(entries, e => e.DeviceId == "device-i" && e.HarshEventCount == 2);
     }
 }
