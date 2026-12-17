@@ -27,7 +27,7 @@ It's a portfolio project built to demonstrate the kind of engineering a fleet-te
 - **The demo data is physically real, not random.** The included trip simulator derives every G-force reading from actual speed deltas and yaw rate along real Toronto-area freeways (Don Valley Parkway, Gardiner Expressway, Highway 427, Highway 401), not hardcoded noise — a dry run predicts exactly how many harsh events the API should detect, and it does.
 - **Every layer is authenticated.** Dashboard operators log in with a password (JWT, rate-limited per source IP); devices authenticate with a per-device API key that can only post under its own device ID. Authentication is not yet the same thing as per-user data isolation — see [Trade-offs / next steps](#trade-offs--next-steps).
 - **The Redis leaderboard is self-healing.** It's a derived view over Postgres, not a second source of truth: on every API startup it's rebuilt from a fresh Postgres aggregate, so a Redis restart or an outage mid-ingest can't leave it permanently wrong. It's exposed via the API; the dashboard itself shows per-device stats rather than a cross-fleet ranking.
-- **140 automated tests**, including tests that run against real PostgreSQL and Redis instances rather than mocks, specifically to catch bugs a mock would hide.
+- **166 automated tests**, including tests that run against real PostgreSQL and Redis instances rather than mocks, specifically to catch bugs a mock would hide.
 
 ## Architecture
 
@@ -228,7 +228,7 @@ of it comes from one root-level `.env` (see `.env.example`) instead.
 ## Development & testing
 
 ```bash
-# All .NET tests (API + simulator) — 102 tests, includes real Postgres/Redis integration tests
+# All .NET tests (API + simulator) — 119 tests, includes real Postgres/Redis integration tests
 dotnet test
 
 # Frontend tests — 38 tests
@@ -236,12 +236,24 @@ cd client && npm test
 
 # Type-check the frontend
 cd client && npx tsc -b
+
+# AI assistant tests — 9 tests, no Gemini key or running API needed
+cd ai-assistant && pip install -r requirements-dev.txt && python -m pytest
 ```
 
-The API's integration tests run against a separate `telematics_pipeline_test` database and Redis logical database 1, so they never touch your dev data:
+The API's integration tests run against a separate `telematics_pipeline_test` database and Redis logical database 1, so they never touch your dev data. By default they connect to the Docker Compose Postgres container as its `postgres` user, so this works on any machine. Set `PGPASSWORD` to that container's password first (the `POSTGRES_PASSWORD` in your `.env`, which defaults to `postgres`):
+
+```bash
+docker compose up -d postgres redis
+export PGPASSWORD=<POSTGRES_PASSWORD from .env>
+dotnet test
+```
+
+To use your own Postgres instead (e.g. Homebrew), point the tests at it:
 
 ```bash
 createdb telematics_pipeline_test
+export TELEMATICS_TEST_DB="Host=127.0.0.1;Port=5432;Database=telematics_pipeline_test;Username=<your-role>"
 ```
 
 ## Project structure
@@ -261,7 +273,7 @@ docker-compose.yml             Orchestrates all five services for `docker compos
 Honest gaps, not yet fixed:
 
 - **No per-user data isolation.** Every read endpoint (`GET /{deviceId}/recent`, the harsh-event counts, the leaderboard) is `[Authorize]`-only — any valid dashboard JWT can query *any* `deviceId`, not just ones that JWT's user owns. The AI assistant inherits this: it forwards the caller's JWT to the .NET API (so it can't see more than that JWT already can), but `conversation_id` is a client-supplied UUID with no ownership check, so a guessed or leaked ID can be read or cleared by any authenticated user. This works today because there's exactly one demo user and no concept of a "fleet" yet. Fixing it for real means adding an owning user/fleet to `DeviceApiKeys`, filtering every device-scoped query by that ownership, and keying conversations by user rather than by client-supplied ID alone.
-- **Not built for high-throughput ingestion.** `POST /ingest` is one HTTP request and one Postgres commit per reading, with no idempotency key (a retried request double-counts), no batching or queue in front of the database, no composite `(DeviceId, Timestamp)` index, and no load test behind the current design. Fine for a demo device or two; a real fleet posting at 1 Hz each would need all four.
+- **Not built for high-throughput ingestion.** `POST /ingest` is one HTTP request and one Postgres commit per reading, with no idempotency key (a retried request double-counts), no batching or queue in front of the database, and no load test behind the current design. Fine for a demo device or two; a real fleet posting at 1 Hz each would need all three.
 
 ## Contributing
 
