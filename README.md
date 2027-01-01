@@ -281,4 +281,4 @@ This is a personal portfolio project and isn't set up to accept external contrib
 
 ## License
 
-Personal portfolio project — no license is granted for reuse or redistribution.
+[MIT](LICENSE)
