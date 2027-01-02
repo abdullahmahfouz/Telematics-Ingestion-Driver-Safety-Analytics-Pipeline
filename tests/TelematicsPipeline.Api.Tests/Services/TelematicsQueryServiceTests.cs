@@ -95,8 +95,8 @@ public class TelematicsQueryServiceTests : IAsyncLifetime
         var now = DateTimeOffset.UtcNow;
         _db.TelematicsRecords.AddRange(
             MakeRecord("device-d", now, accelerationXG: -0.62),
-            MakeRecord("device-d", now, accelerationXG: -0.1),
-            MakeRecord("device-d", now));
+            MakeRecord("device-d", now.AddMinutes(-1), accelerationXG: -0.1),
+            MakeRecord("device-d", now.AddMinutes(-2)));
         await _db.SaveChangesAsync();
 
         var count = await _service.GetHarshBrakingEventCountAsync("device-d", sinceHours: 24);
@@ -122,8 +122,8 @@ public class TelematicsQueryServiceTests : IAsyncLifetime
         var now = DateTimeOffset.UtcNow;
         _db.TelematicsRecords.AddRange(
             MakeRecord("device-f", now, accelerationYG: -0.58),
-            MakeRecord("device-f", now, accelerationYG: 0.58),
-            MakeRecord("device-f", now, accelerationYG: 0.1));
+            MakeRecord("device-f", now.AddMinutes(-1), accelerationYG: 0.58),
+            MakeRecord("device-f", now.AddMinutes(-2), accelerationYG: 0.1));
         await _db.SaveChangesAsync();
 
         var count = await _service.GetHarshCorneringEventCountAsync("device-f", sinceHours: 24);
@@ -138,11 +138,11 @@ public class TelematicsQueryServiceTests : IAsyncLifetime
         _db.TelematicsRecords.AddRange(
             // device-g: one harsh braking, one harsh cornering (two separate readings)
             MakeRecord("device-g", now, accelerationXG: -0.62),
-            MakeRecord("device-g", now, accelerationYG: 0.58),
+            MakeRecord("device-g", now.AddMinutes(-1), accelerationYG: 0.58),
             // device-h: one reading that trips both braking and cornering at once
             MakeRecord("device-h", now, accelerationXG: -0.62, accelerationYG: 0.58),
             // a clean reading must not count toward anything
-            MakeRecord("device-g", now, accelerationXG: 0.05, accelerationYG: 0.02));
+            MakeRecord("device-g", now.AddMinutes(-2), accelerationXG: 0.05, accelerationYG: 0.02));
         await _db.SaveChangesAsync();
 
         var counts = await _service.GetHarshEventCountsByDeviceAsync();

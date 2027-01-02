@@ -5,6 +5,8 @@ namespace TelematicsPipeline.Api.Persistence;
 
 public sealed class TelematicsDbContext(DbContextOptions<TelematicsDbContext> options) : DbContext(options)
 {
+    public const string ReadingIdentityIndex = "IX_TelematicsRecords_DeviceId_Timestamp";
+
     public DbSet<TelematicsRecord> TelematicsRecords => Set<TelematicsRecord>();
     public DbSet<User> Users => Set<User>();
     public DbSet<DeviceApiKey> DeviceApiKeys => Set<DeviceApiKey>();
@@ -27,7 +29,11 @@ public sealed class TelematicsDbContext(DbContextOptions<TelematicsDbContext> op
 
         // Every device-scoped read (recent readings, event counts, the previous-reading check
         // that groups a manoeuvre into one event) filters by DeviceId and orders by Timestamp.
+        // Unique because a device takes one reading at one instant: it is what makes a retried
+        // ingest request safe, even when both copies arrive at the same time.
         modelBuilder.Entity<TelematicsRecord>()
-            .HasIndex(r => new { r.DeviceId, r.Timestamp });
+            .HasIndex(r => new { r.DeviceId, r.Timestamp })
+            .IsUnique()
+            .HasDatabaseName(ReadingIdentityIndex);
     }
 }

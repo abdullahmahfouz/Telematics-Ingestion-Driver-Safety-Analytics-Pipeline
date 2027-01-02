@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TelematicsPipeline.Api.Auth;
 using TelematicsPipeline.Api.Caching;
 using TelematicsPipeline.Api.Models;
@@ -23,12 +24,17 @@ public sealed class TelematicsController(
     /// Accepts a single telemetry reading from a device, persists it, and evaluates safety rules.
     /// [ApiController] runs DataAnnotations validation on TelematicsRecord automatically
     /// and returns 400 with a ValidationProblemDetails body before this method runs.
+    ///
+    /// Safe to retry: a reading is identified by its device and timestamp, so sending the same
+    /// one again returns the stored copy and counts nothing twice. A different reading for an
+    /// instant that is already stored is a 409.
     /// </summary>
     [HttpPost("ingest")]
     [Authorize(AuthenticationSchemes = $"{ApiKeyAuthenticationDefaults.Scheme},{JwtBearerDefaults.AuthenticationScheme}")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Ingest([FromBody] TelematicsRecord record)
     {
         // A device authenticates with an API key scoped to one DeviceId and can only post
@@ -45,7 +51,11 @@ public sealed class TelematicsController(
         //    sequence, so a later normal insert from any device collides with it (duplicate key, 500).
         //  - Timestamp offset. Npgsql only writes offset-0 DateTimeOffsets to timestamptz, so a
         //    device reporting local time ("-05:00") used to 500. Same instant, stored as UTC.
-        var reading = record with { Id = 0, Timestamp = record.Timestamp.ToUniversalTime() };
+        // Postgres keeps microseconds and .NET keeps 100 ns ticks, so drop the extra digit here;
+        // otherwise a retried reading would never equal its stored copy.
+        var capturedAt = record.Timestamp.ToUniversalTime();
+        capturedAt = capturedAt.AddTicks(-(capturedAt.Ticks % TimeSpan.TicksPerMicrosecond));
+        var reading = record with { Id = 0, Timestamp = capturedAt };
 
         var isHarshBraking = HarshBrakingDetector.IsHarshBraking(reading);
         var isHarshCornering = HarshCorneringDetector.IsHarshCornering(reading);
@@ -62,9 +72,37 @@ public sealed class TelematicsController(
                 .FirstOrDefaultAsync();
         }
 
-        db.TelematicsRecords.Add(reading);
-        await db.SaveChangesAsync();
         var deviceIdForLog = SanitizeForLog(reading.DeviceId);
+
+        db.TelematicsRecords.Add(reading);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: TelematicsDbContext.ReadingIdentityIndex,
+        })
+        {
+            // Let the unique index decide rather than looking first: two copies of a request can
+            // arrive together, and both would find nothing stored yet.
+            db.Entry(reading).State = EntityState.Detached;
+            var stored = await db.TelematicsRecords.AsNoTracking()
+                .SingleAsync(r => r.DeviceId == reading.DeviceId && r.Timestamp == reading.Timestamp);
+
+            if (stored with { Id = 0 } == reading with { Id = 0 })
+            {
+                logger.LogInformation(
+                    "Repeated reading from {DeviceId} @ {Timestamp:O} ignored (row id {Id})",
+                    deviceIdForLog, stored.Timestamp, stored.Id);
+                return Accepted(stored);
+            }
+
+            return Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "A different reading is already stored for this device and timestamp.");
+        }
 
         logger.LogInformation(
             "Ingested {DeviceId} @ {Timestamp:O}: {SpeedKmh} km/h, idling={IsIdling} (row id {Id})",
