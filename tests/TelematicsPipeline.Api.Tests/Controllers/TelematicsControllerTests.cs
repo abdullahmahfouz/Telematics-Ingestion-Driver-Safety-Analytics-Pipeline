@@ -211,4 +211,68 @@ public class TelematicsControllerTests : IAsyncLifetime
         var entries = await _leaderboard.GetTopAsync(10);
         Assert.Contains(entries, e => e.DeviceId == "device-i" && e.HarshEventCount == 2);
     }
+
+    [Fact]
+    public async Task Ingest_RetriedReading_ReturnsTheStoredCopyAndCountsOnce()
+    {
+        AuthenticateAsDashboardUser();
+        // 7 fractional digits: one more than Postgres stores.
+        var reading = MakeRecord("device-r", accelerationXG: -0.62) with
+        {
+            Timestamp = DateTimeOffset.Parse("2026-12-01T12:00:00.1234567Z"),
+        };
+
+        var first = Assert.IsType<AcceptedResult>(await _controller.Ingest(reading));
+        var second = Assert.IsType<AcceptedResult>(await _controller.Ingest(reading));
+
+        Assert.Equal(first.Value, second.Value);
+        Assert.Equal(1, await _db.TelematicsRecords.CountAsync(r => r.DeviceId == "device-r"));
+        var entry = Assert.Single(await _leaderboard.GetTopAsync(10), e => e.DeviceId == "device-r");
+        Assert.Equal(1, entry.HarshEventCount);
+
+        // The rejected insert must not poison the next one on the same DbContext.
+        Assert.IsType<AcceptedResult>(await _controller.Ingest(reading with { Timestamp = reading.Timestamp.AddSeconds(1) }));
+    }
+
+    [Fact]
+    public async Task Ingest_DifferentReadingForTheSameInstant_IsAConflictAndKeepsTheFirst()
+    {
+        AuthenticateAsDashboardUser();
+        var reading = MakeRecord("device-s", accelerationXG: 0.01);
+        await _controller.Ingest(reading);
+
+        var result = Assert.IsType<ObjectResult>(await _controller.Ingest(reading with { AccelerationXG = -0.62 }));
+
+        Assert.Equal(StatusCodes.Status409Conflict, result.StatusCode);
+        var stored = await _db.TelematicsRecords.AsNoTracking().SingleAsync(r => r.DeviceId == "device-s");
+        Assert.Equal(0.01, stored.AccelerationXG);
+        Assert.DoesNotContain(await _leaderboard.GetTopAsync(10), e => e.DeviceId == "device-s");
+    }
+
+    [Fact]
+    public async Task Ingest_SameReadingSentAtTheSameTime_IsStoredOnce()
+    {
+        var reading = MakeRecord("device-t", accelerationXG: -0.62);
+
+        // One DbContext per request, as in the real app.
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            await using var db = new TelematicsDbContext(
+                new DbContextOptionsBuilder<TelematicsDbContext>().UseNpgsql(TestConnectionString).Options);
+            var controller = new TelematicsController(
+                NullLogger<TelematicsController>.Instance, db, new TelematicsQueryService(db), _leaderboard)
+            {
+                ControllerContext = new ControllerContext
+                {
+                    HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity()) },
+                },
+            };
+            return await controller.Ingest(reading);
+        }));
+
+        Assert.All(results, r => Assert.IsType<AcceptedResult>(r));
+        Assert.Equal(1, await _db.TelematicsRecords.CountAsync(r => r.DeviceId == "device-t"));
+        var entry = Assert.Single(await _leaderboard.GetTopAsync(10), e => e.DeviceId == "device-t");
+        Assert.Equal(1, entry.HarshEventCount);
+    }
 }

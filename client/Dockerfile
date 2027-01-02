@@ -2,7 +2,7 @@
 # Dev-mode container: runs the same Vite dev server as `npm run dev`, not a production
 # build -- this repo's Docker setup is for "clone and run the whole stack" locally, not
 # deploying a static bundle.
-FROM node:20-alpine
+FROM node:22-alpine
 WORKDIR /app
 
 COPY client/package*.json ./

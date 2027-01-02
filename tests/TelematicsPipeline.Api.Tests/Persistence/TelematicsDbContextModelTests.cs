@@ -23,12 +23,22 @@ public class TelematicsDbContextModelTests
     }
 
     [Fact]
-    public void TelematicsRecords_HaveADeviceIdTimestampIndex()
+    public void Migrations_MatchTheModel()
+    {
+        // The other tests build their schema from the model, so a forgotten migration would
+        // otherwise only show up when a real database is upgraded.
+        using var db = CreateContext();
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void TelematicsRecords_HaveAUniqueDeviceIdTimestampIndex()
     {
         using var db = CreateContext();
         var entity = db.Model.FindEntityType(typeof(TelematicsRecord))!;
 
-        Assert.Contains(entity.GetIndexes(), i => i.Properties.Select(p => p.Name)
+        var index = Assert.Single(entity.GetIndexes(), i => i.Properties.Select(p => p.Name)
             .SequenceEqual([nameof(TelematicsRecord.DeviceId), nameof(TelematicsRecord.Timestamp)]));
+        Assert.True(index.IsUnique);
     }
 }
